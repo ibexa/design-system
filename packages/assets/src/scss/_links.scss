@@ -31,7 +31,7 @@
 
     @include theming.on-dark {
         --ids-link-text-color: #{$color-neutral-30};
-        --ids-link-hover-text-color: #{$color-primary-30};
+        --ids-link-hover-text-color: #{$color-primary-20};
         --ids-link-focus-border-color: #{$color-neutral-10};
         --ids-link-focus-box-shadow: #{$box-shadow-focus-dark_surface};
     }
