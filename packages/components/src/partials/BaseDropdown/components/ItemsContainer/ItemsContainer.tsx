@@ -5,6 +5,7 @@ import { filterDropdownEntries, flattenDropdownItems } from '../../utils/items';
 import { ItemsList } from '../ItemsList';
 import { Search } from '../Search';
 import { TranslatorContext } from '@ids-context/Translator';
+import { getViewportInsetTop } from '../../utils/viewportInset';
 import { useKeyDown } from '@ids-hooks/useKeyEvent';
 
 import {
@@ -44,7 +45,9 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
     const [itemsContainerWidth, setItemsContainerWidth] = useState(0);
     const [itemsContainerAvailableWidth, setItemsContainerAvailableWidth] = useState(0);
     const [itemsMaxHeight, setItemsMaxHeight] = useState(0);
+    const viewportInsetTop = referenceElement ? getViewportInsetTop(referenceElement) : 0;
     const { styles, attributes } = usePopper(referenceElement, popperElement, {
+        modifiers: [{ name: 'flip', options: { padding: { top: viewportInsetTop } } }],
         placement: isTopPlacementForced ? 'top-start' : 'bottom-start',
         strategy: 'fixed',
     });
@@ -81,7 +84,16 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
             return 0;
         }
 
-        return itemsRef.current.scrollHeight;
+        const { style: itemsStyle } = itemsRef.current;
+        const { maxHeight: inlineMaxHeight } = itemsStyle;
+
+        itemsStyle.removeProperty('max-height');
+
+        const naturalItemsHeight = itemsRef.current.offsetHeight;
+
+        itemsStyle.maxHeight = inlineMaxHeight;
+
+        return naturalItemsHeight;
     }, []);
     const calculateMaxAvailableItemsHeight = useCallback(
         (availableHeight: number) => {
@@ -159,7 +171,7 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
                     return windowHeight - dropdownBottom;
                 }
 
-                return referenceElement.getBoundingClientRect().top;
+                return referenceElement.getBoundingClientRect().top - viewportInsetTop;
             };
             const availableHeight = getAvailableHeight();
             const availableItemsHeight = calculateMaxAvailableItemsHeight(availableHeight);
@@ -179,6 +191,7 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
         calculateMaxAvailableItemsHeight,
         filteredItems,
         getNaturalItemsHeight,
+        viewportInsetTop,
     ]);
 
     useLayoutEffect(() => {
@@ -192,7 +205,7 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
                 return;
             }
 
-            const availableSpaceAbove = referenceTop;
+            const availableSpaceAbove = referenceTop - viewportInsetTop;
             const availableSpaceBelow = windowHeight - referenceBottom;
             const naturalItemsHeight = getNaturalItemsHeight();
             const originalDropdownFitsInViewport = availableSpaceBelow > naturalItemsHeight;
@@ -201,7 +214,7 @@ export const ItemsContainer = <T extends BaseDropdownItem>({
 
             setIsTopPlacementForced(showDropdownAbove);
         }
-    }, [isOpen, referenceElement, styles.popper.transform, filteredItems, getNaturalItemsHeight]);
+    }, [isOpen, referenceElement, styles.popper.transform, filteredItems, getNaturalItemsHeight, viewportInsetTop]);
 
     useKeyDown(
         ['Enter', ' '],

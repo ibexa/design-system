@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
+import { VIEWPORT_INSET_CONTENT_PADDING, ViewportInsetDecorator } from '@ids-sb-decorators/ViewportInsetDecorator';
 import { DropdownSingleInputStateful } from '.';
 import { DropdownSize } from '@ids-partials/BaseDropdown';
 import { generateItemsArray } from '@ids-sb-utils/generators';
@@ -9,6 +10,42 @@ const SEARCH_ITEMS_PER_GROUP = 5;
 const SEARCH_GROUPS_COUNT = 3;
 const SINGLE_MATCHING_GROUP_COUNT = 1;
 const SMALL_WIDGET_HEIGHT = 32;
+const TALL_INSET_TOP = 400;
+const ITEMS_CONTAINER_GAP = 4;
+const SEARCH_TERM = '1';
+const FILTERING_CONTENT_HEIGHT = 560;
+const SPACE_ABOVE_SURPLUS = 8;
+const BOUNDARY_ITEMS_COUNT = 40;
+const CAPPED_ITEMS_COUNT = 20;
+const DEFAULT_MAX_VISIBLE_ITEMS = 10;
+
+const getElement = (root: HTMLElement, selector: string) => {
+    const element = root.querySelector(selector);
+
+    if (!element) {
+        throw new Error(`Element not found: ${selector}`);
+    }
+
+    return element;
+};
+const openDropdown = async (canvasElement: HTMLElement, placement: 'top-start' | 'bottom-start') => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByText('Select an item'));
+
+    const itemsContainer = getElement(canvasElement, '.ids-dropdown__items-container');
+
+    await waitFor(() => expect(itemsContainer).toHaveAttribute('data-popper-placement', placement));
+
+    return itemsContainer;
+};
+const expectBelowHeader = async (canvasElement: HTMLElement, itemsContainer: Element) => {
+    const header = getElement(canvasElement, '[data-header]');
+
+    await expect(itemsContainer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        header.getBoundingClientRect().bottom + ITEMS_CONTAINER_GAP,
+    );
+};
 
 const meta: Meta<typeof DropdownSingleInputStateful> = {
     component: DropdownSingleInputStateful,
@@ -412,6 +449,101 @@ export const Small: Story = {
             await expect(dropdown).toHaveClass('ids-dropdown--small');
             await expect(widget).toHaveClass('ids-input');
             await expect(widget?.getBoundingClientRect().height).toBe(SMALL_WIDGET_HEIGHT);
+        });
+    },
+};
+
+export const OpensAboveBelowViewportInset: Story = {
+    name: 'Opens above below viewport inset',
+    args: {
+        items: generateItemsArray(BOUNDARY_ITEMS_COUNT),
+    },
+    decorators: [ViewportInsetDecorator],
+    parameters: {
+        insetTop: TALL_INSET_TOP,
+        layout: 'fullscreen',
+    },
+    play: async ({ canvasElement, step }) => {
+        const canvas = within(canvasElement);
+
+        await step('Items container ends below the header set as the viewport inset', async () => {
+            const itemsContainer = await openDropdown(canvasElement, 'top-start');
+
+            await expectBelowHeader(canvasElement, itemsContainer);
+        });
+
+        await step('Filtering the items keeps the items container below the header', async () => {
+            await userEvent.type(canvas.getByRole('textbox'), SEARCH_TERM);
+
+            await expectBelowHeader(canvasElement, getElement(canvasElement, '.ids-dropdown__items-container'));
+        });
+    },
+};
+
+export const OpensBelowWhenViewportInsetLeavesNoRoomAbove: Story = {
+    name: 'Opens below when viewport inset leaves no room above',
+    args: {
+        items: generateItemsArray(BOUNDARY_ITEMS_COUNT),
+    },
+    decorators: [ViewportInsetDecorator],
+    parameters: {
+        contentStyle: { justifyContent: 'flex-start' },
+        insetTop: TALL_INSET_TOP,
+        layout: 'fullscreen',
+    },
+    play: async ({ canvasElement, step }) => {
+        await step('Space covered by the viewport inset does not count as space above', async () => {
+            await openDropdown(canvasElement, 'bottom-start');
+        });
+    },
+};
+
+export const KeepsPlacementAboveWhileFiltering: Story = {
+    name: 'Keeps placement above while filtering',
+    args: {
+        items: generateItemsArray(BOUNDARY_ITEMS_COUNT),
+    },
+    decorators: [ViewportInsetDecorator],
+    parameters: {
+        contentHeight: FILTERING_CONTENT_HEIGHT,
+        contentStyle: { justifyContent: 'center', paddingTop: VIEWPORT_INSET_CONTENT_PADDING + SPACE_ABOVE_SURPLUS },
+        layout: 'fullscreen',
+    },
+    play: async ({ canvasElement, step }) => {
+        const canvas = within(canvasElement);
+
+        await step('Filtering measures the list without the clamped height and keeps it above', async () => {
+            const itemsContainer = await openDropdown(canvasElement, 'top-start');
+
+            await userEvent.type(canvas.getByRole('textbox'), SEARCH_TERM);
+
+            await expect(itemsContainer).toHaveAttribute('data-popper-placement', 'top-start');
+            await expectBelowHeader(canvasElement, itemsContainer);
+        });
+    },
+};
+
+export const MaxVisibleItemsWhenOpenedAbove: Story = {
+    name: 'Max visible items when opened above',
+    args: {
+        items: generateItemsArray(CAPPED_ITEMS_COUNT),
+    },
+    decorators: [ViewportInsetDecorator],
+    parameters: {
+        layout: 'fullscreen',
+    },
+    play: async ({ canvasElement, step }) => {
+        await step('Items list keeps the max visible items limit', async () => {
+            await openDropdown(canvasElement, 'top-start');
+
+            const itemsListRect = getElement(canvasElement, '.ids-dropdown__items').getBoundingClientRect();
+            const fullyVisibleItems = [...canvasElement.querySelectorAll('.ids-dropdown__item')].filter((item) => {
+                const { top, bottom } = item.getBoundingClientRect();
+
+                return top >= itemsListRect.top && bottom <= itemsListRect.bottom;
+            });
+
+            await expect(fullyVisibleItems).toHaveLength(DEFAULT_MAX_VISIBLE_ITEMS);
         });
     },
 };
