@@ -29,7 +29,7 @@ yarn install
 yarn run packages:build
 
 echo "# Removing Storybook and dev files"
-rm -rf ".storybook" "scripts" "src" "stories" "types" "eslint.config.js" "tsconfig.json"
+rm -rf ".storybook" "scripts" "src" "stories" "eslint.config.js" "tsconfig.json"
 check_process "clean storybook dev"
 
 echo "# Removing components dev files"
